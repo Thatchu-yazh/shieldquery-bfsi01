@@ -2,7 +2,6 @@ import hashlib
 import re
 from sqlalchemy import create_engine, inspect, text
 
-# Compiled Regex Patterns for Indian & Global Banking PII
 PATTERNS = {
     "PAN": re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"),
     "AADHAAR": re.compile(r"\b[2-9]{1}[0-9]{3}\s?[0-9]{4}\s?[0-9]{4}\b"),
@@ -16,7 +15,6 @@ PII_COL_KEYWORDS = ("pan", "aadhaar", "aadhar", "card", "ssn", "passport", "phon
 FIN_COL_KEYWORDS = ("balance", "salary", "income", "amount", "cvv", "pin", "account_no", "ifsc", "credit_limit", "loan")
 TEXT_COL_KEYWORDS = ("description", "notes", "comment", "message", "ticket_body", "remarks")
 
-# Verhoeff Checksum Tables for Indian Aadhaar Validation
 _D_TABLE = [,
  ,
  ,
@@ -64,7 +62,6 @@ def luhn_check(card_num: str) -> bool:
 
 
 def classify_database(db_url: str, sample_limit: int = 100) -> dict:
-    """Scans schema metadata and sample rows across SQLite/Postgres/MySQL without altering data."""
     engine = create_engine(db_url)
     inspector = inspect(engine)
     catalog = {}
@@ -82,18 +79,13 @@ def classify_database(db_url: str, sample_limit: int = 100) -> dict:
                 tag = "PUBLIC"
                 reason = "No sensitive indicators"
 
-                # 1. Schema Metadata Heuristics
                 if any(k in col_lower for k in PII_COL_KEYWORDS):
-                    tag = "PII_HIGH"
-                    reason = "Column name metadata match"
+                    tag, reason = "PII_HIGH", "Column name metadata match"
                 elif any(k in col_lower for k in FIN_COL_KEYWORDS):
-                    tag = "FINANCIAL_CONFIDENTIAL"
-                    reason = "Financial column metadata match"
+                    tag, reason = "FINANCIAL_CONFIDENTIAL", "Financial column metadata match"
                 elif any(k in col_lower for k in TEXT_COL_KEYWORDS):
-                    tag = "PII_UNSTRUCTURED"
-                    reason = "Free-text column scanned for inline PII"
+                    tag, reason = "PII_UNSTRUCTURED", "Free-text column scanned for inline PII"
 
-                # 2. Sample Row Content Profiling
                 sample_vals = [str(r[idx]) for r in rows if r[idx] is not None]
                 for val in sample_vals[:30]:
                     clean_val = val.replace("-", "").replace(" ", "")
@@ -118,7 +110,6 @@ def classify_database(db_url: str, sample_limit: int = 100) -> dict:
 
 
 def compute_db_fingerprint(db_url: str) -> str:
-    """Computes a read-only SHA-256 fingerprint of all source tables to prove zero data mutation."""
     engine = create_engine(db_url)
     inspector = inspect(engine)
     hasher = hashlib.sha256()
